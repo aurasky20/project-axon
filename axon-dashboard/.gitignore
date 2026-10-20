@@ -1,0 +1,10 @@
+.env
+secrets/*
+!secrets/.gitkeep
+certs/*
+!certs/.gitkeep
+backup/*
+!backup/.gitkeep
+logs/*
+!logs/.gitkeep
+node_modules/
