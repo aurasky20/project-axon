@@ -29,6 +29,26 @@ pool.on('error', (err) => {
   console.error(JSON.stringify({ level: 'error', msg: 'pool error', detail: err.message }));
 });
 
+// Pool kedua untuk operasi tulis terbatas (role axon_ops: hanya EXECUTE change_order_status).
+// Tidak dibuat bila DB_OPS_USER tidak diatur, sehingga fitur ubah status otomatis nonaktif.
+const opsPool = process.env.DB_OPS_USER
+  ? new Pool({
+    host: process.env.DB_HOST || 'db',
+    port: Number(process.env.DB_PORT || 5432),
+    database: process.env.DB_NAME || 'axon',
+    user: process.env.DB_OPS_USER,
+    password: readSecret('DB_OPS_PASSWORD'),
+    max: 2,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 3000,
+  })
+  : null;
+if (opsPool) {
+  opsPool.on('error', (err) => {
+    console.error(JSON.stringify({ level: 'error', msg: 'ops pool error', detail: err.message }));
+  });
+}
+
 const query = (text, params) => pool.query(text, params);
 
 // Cek koneksi + ukur latensi (ms)
@@ -38,4 +58,4 @@ async function ping() {
   return Number(process.hrtime.bigint() - t0) / 1e6;
 }
 
-module.exports = { pool, query, ping };
+module.exports = { pool, opsPool, query, ping };

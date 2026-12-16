@@ -14,7 +14,7 @@
       <div class="brand-name">Axon</div>
       <div class="brand-sub">Classic Cars</div>
     </div>
-    <nav class="nav" aria-label="Bagian dashboard">
+    <nav class="nav" aria-label="Halaman dashboard">
       <a href="#ringkasan">Ringkasan</a>
       <a href="#penjualan">Penjualan</a>
       <a href="#produk">Produk</a>
@@ -40,113 +40,147 @@
       </div>
     </header>
 
-    <section id="ringkasan" aria-label="Ringkasan">
+    <section class="page" id="page-ringkasan" data-page="ringkasan" aria-labelledby="t-ringkasan" hidden>
+      <header class="page-head">
+        <h2 id="t-ringkasan" tabindex="-1">Ringkasan</h2>
+        <p>Gambaran umum penjualan, pesanan, dan pembayaran.</p>
+      </header>
       <div class="kpis" data-widget="kpi-strip"><div class="panel-body kpi-body" aria-busy="true"></div></div>
+      <div class="grid">
+      <section class="panel span-7" data-widget="orders-by-year" aria-labelledby="h-orders-by-year">
+        <header class="panel-head"><h3 id="h-orders-by-year">Jumlah pesanan per tahun</h3></header>
+        <div class="panel-body" aria-busy="true"></div>
+        <p class="saran"><b>Saran:</b> Pelajari strategi pada tahun puncak, susun rencana untuk tahun yang lebih lemah, dan nilai dampak keterlibatan pelanggan.</p>
+      </section>
+      <section class="panel span-5" data-widget="order-status" aria-labelledby="h-order-status">
+        <header class="panel-head"><h3 id="h-order-status">Pesanan menurut status</h3></header>
+        <div class="panel-body" aria-busy="true"></div>
+      </section>
+      </div>
     </section>
 
-      <section class="group" id="penjualan" aria-labelledby="g-penjualan">
-        <h2 id="g-penjualan">Penjualan</h2>
-        <div class="grid">
-        <section class="panel span-4" data-widget="orders-by-year" aria-labelledby="h-orders-by-year">
-          <header class="panel-head"><h3 id="h-orders-by-year">Jumlah pesanan per tahun</h3></header>
-          <div class="panel-body" aria-busy="true"></div>
-          <p class="saran"><b>Saran:</b> Pelajari strategi pada tahun puncak, susun rencana untuk tahun yang lebih lemah, dan nilai dampak keterlibatan pelanggan.</p>
-        </section>
-        <section class="panel span-8" data-widget="monthly-orders" aria-labelledby="h-monthly-orders">
-          <header class="panel-head"><h3 id="h-monthly-orders">Pesanan per bulan</h3></header>
-          <div class="panel-body" aria-busy="true"></div>
-        </section>
-        <section class="panel span-4" data-widget="payments-by-year" aria-labelledby="h-payments-by-year">
-          <header class="panel-head"><h3 id="h-payments-by-year">Pembayaran diterima per tahun</h3></header>
-          <div class="panel-body" aria-busy="true"></div>
-        </section>
-        <section class="panel span-4" data-widget="order-status" aria-labelledby="h-order-status">
-          <header class="panel-head"><h3 id="h-order-status">Pesanan menurut status</h3></header>
-          <div class="panel-body" aria-busy="true"></div>
-        </section>
-        </div>
+    <section class="page" id="page-penjualan" data-page="penjualan" aria-labelledby="t-penjualan" hidden>
+      <header class="page-head">
+        <h2 id="t-penjualan" tabindex="-1">Penjualan</h2>
+        <p>Tren pesanan per bulan dan pembayaran yang diterima.</p>
+      </header>
+      <div class="grid">
+      <section class="panel span-8" data-widget="monthly-orders" aria-labelledby="h-monthly-orders">
+        <header class="panel-head"><h3 id="h-monthly-orders">Pesanan per bulan</h3></header>
+        <div class="panel-body" aria-busy="true"></div>
       </section>
-      <section class="group" id="produk" aria-labelledby="g-produk">
-        <h2 id="g-produk">Produk</h2>
-        <div class="grid">
-        <section class="panel span-7" data-widget="top-products" aria-labelledby="h-top-products">
-          <header class="panel-head"><h3 id="h-top-products">10 produk teratas menurut kuantitas pesanan</h3></header>
-          <div class="panel-body" aria-busy="true"></div>
-          <p class="saran"><b>Saran:</b> Promosikan produk terlaris, pastikan stoknya selalu tersedia, dan analisis alasan kepopulerannya untuk pengembangan produk.</p>
-        </section>
-        <section class="panel span-5" data-widget="product-lines" aria-labelledby="h-product-lines">
-          <header class="panel-head"><h3 id="h-product-lines">Lini produk menurut kuantitas pesanan</h3></header>
-          <div class="panel-body" aria-busy="true"></div>
-          <p class="saran"><b>Saran:</b> Fokus pada dua lini teratas, tingkatkan kinerja lini yang penjualannya rendah, dan lakukan segmentasi pelanggan untuk pemasaran yang lebih terarah.</p>
-        </section>
-        <section class="panel span-7" data-widget="vendors" aria-labelledby="h-vendors">
-          <header class="panel-head"><h3 id="h-vendors">Ringkasan per vendor</h3></header>
-          <div class="panel-body" aria-busy="true"></div>
-          <p class="saran"><b>Saran:</b> Perkuat hubungan dengan vendor teratas, pertimbangkan perluasan produk, dan selaraskan penawaran dengan preferensi pasar.</p>
-        </section>
-        <section class="panel span-5" data-widget="unordered-products" aria-labelledby="h-unordered-products">
-          <header class="panel-head"><h3 id="h-unordered-products">Produk yang belum pernah dipesan</h3></header>
-          <div class="panel-body" aria-busy="true"></div>
-          <p class="saran"><b>Saran:</b> Tinjau produk ini, kumpulkan umpan balik dan data pasar, lalu tentukan posisinya dalam lini produk.</p>
-        </section>
-        </div>
+      <section class="panel span-4" data-widget="payments-by-year" aria-labelledby="h-payments-by-year">
+        <header class="panel-head"><h3 id="h-payments-by-year">Pembayaran diterima per tahun</h3></header>
+        <div class="panel-body" aria-busy="true"></div>
       </section>
-      <section class="group" id="pelanggan" aria-labelledby="g-pelanggan">
-        <h2 id="g-pelanggan">Pelanggan</h2>
-        <div class="grid">
-        <section class="panel span-5" data-widget="customers-by-country" aria-labelledby="h-customers-by-country">
-          <header class="panel-head"><h3 id="h-customers-by-country">5 negara dengan pelanggan terbanyak</h3></header>
-          <div class="panel-body" aria-busy="true"></div>
-          <p class="saran"><b>Saran:</b> Perkuat pasar utama, pertimbangkan ekspansi di negara berikutnya, dan lakukan pemasaran terarah di pasar yang lebih kecil.</p>
-        </section>
-        <section class="panel span-7" data-widget="top-customers" aria-labelledby="h-top-customers">
-          <header class="panel-head"><h3 id="h-top-customers">5 pelanggan dengan pesanan terbanyak</h3></header>
-          <div class="panel-body" aria-busy="true"></div>
-          <p class="saran"><b>Saran:</b> Jaga hubungan dengan pelanggan teratas, pahami preferensi mereka untuk menyesuaikan pemasaran, dan pertimbangkan perluasan lini produk.</p>
-        </section>
-        <section class="panel span-12" data-widget="sales-reps" aria-labelledby="h-sales-reps">
-          <header class="panel-head"><h3 id="h-sales-reps">Pelanggan dan pesanan per sales representative</h3></header>
-          <div class="panel-body" aria-busy="true"></div>
-          <p class="saran"><b>Saran:</b> Beri apresiasi pada karyawan berkinerja tinggi dan dorong yang lain untuk meningkatkan keterlibatan pelanggan.</p>
-        </section>
-        </div>
-      </section>
-      <section class="group" id="operasional" aria-labelledby="g-operasional">
-        <h2 id="g-operasional">Operasional</h2>
-        <div class="grid">
-        <section class="panel span-7" data-widget="on-hold-orders" aria-labelledby="h-on-hold-orders">
-          <header class="panel-head"><h3 id="h-on-hold-orders">Pesanan berstatus On Hold</h3></header>
-          <div class="panel-body" aria-busy="true"></div>
-          <p class="saran"><b>Saran:</b> Hubungi pelanggan untuk menyelesaikan kendala, cek ketersediaan produk, pastikan proses pembayaran lancar, dan beri kabar status pesanan.</p>
-        </section>
-        <section class="panel span-5" data-widget="slowest-shipping" aria-labelledby="h-slowest-shipping">
-          <header class="panel-head"><h3 id="h-slowest-shipping">5 pengiriman paling lambat</h3></header>
-          <div class="panel-body" aria-busy="true"></div>
-          <p class="saran"><b>Saran:</b> Percepat pemrosesan dari pesanan hingga pengiriman, optimalkan stok, dan jaga transparansi status pesanan.</p>
-        </section>
-        </div>
-      </section>
-      <section class="group" id="insight" aria-labelledby="g-insight">
-        <h2 id="g-insight">Insight dan rekomendasi</h2>
-        <div class="panel" data-widget="insights"><div class="panel-body" aria-busy="true"></div></div>
-      </section>
+      </div>
+    </section>
 
-      <section class="group" id="sistem" aria-labelledby="g-sistem">
-        <h2 id="g-sistem">Status sistem</h2>
-        <div class="stack">
-          <div class="panel" data-widget="system-status">
-            <header class="panel-head"><h3>API dan database</h3></header>
-            <div class="panel-body" aria-busy="true"></div>
-          </div>
-          <div class="panel" data-widget="log-pipeline">
-            <header class="panel-head"><h3>Log terpusat (Fluent Bit ke PostgreSQL)</h3></header>
-            <div class="panel-body" aria-busy="true"></div>
-          </div>
-        </div>
+    <section class="page" id="page-produk" data-page="produk" aria-labelledby="t-produk" hidden>
+      <header class="page-head">
+        <h2 id="t-produk" tabindex="-1">Produk</h2>
+        <p>Produk terlaris, lini produk, vendor, dan produk yang belum terjual.</p>
+      </header>
+      <div class="grid">
+      <section class="panel span-7" data-widget="top-products" aria-labelledby="h-top-products">
+        <header class="panel-head"><h3 id="h-top-products">10 produk teratas menurut kuantitas pesanan</h3></header>
+        <div class="panel-body" aria-busy="true"></div>
+        <p class="saran"><b>Saran:</b> Promosikan produk terlaris, pastikan stoknya selalu tersedia, dan analisis alasan kepopulerannya untuk pengembangan produk.</p>
       </section>
+      <section class="panel span-5" data-widget="product-lines" aria-labelledby="h-product-lines">
+        <header class="panel-head"><h3 id="h-product-lines">Lini produk menurut kuantitas pesanan</h3></header>
+        <div class="panel-body" aria-busy="true"></div>
+        <p class="saran"><b>Saran:</b> Fokus pada dua lini teratas, tingkatkan kinerja lini yang penjualannya rendah, dan lakukan segmentasi pelanggan untuk pemasaran yang lebih terarah.</p>
+      </section>
+      <section class="panel span-7" data-widget="vendors" aria-labelledby="h-vendors">
+        <header class="panel-head"><h3 id="h-vendors">Ringkasan per vendor</h3></header>
+        <div class="panel-body" aria-busy="true"></div>
+        <p class="saran"><b>Saran:</b> Perkuat hubungan dengan vendor teratas, pertimbangkan perluasan produk, dan selaraskan penawaran dengan preferensi pasar.</p>
+      </section>
+      <section class="panel span-5" data-widget="unordered-products" aria-labelledby="h-unordered-products">
+        <header class="panel-head"><h3 id="h-unordered-products">Produk yang belum pernah dipesan</h3></header>
+        <div class="panel-body" aria-busy="true"></div>
+        <p class="saran"><b>Saran:</b> Tinjau produk ini, kumpulkan umpan balik dan data pasar, lalu tentukan posisinya dalam lini produk.</p>
+      </section>
+      </div>
+    </section>
 
-    <p class="foot">Dashboard hanya-baca, tanpa login. Data dibaca dari PostgreSQL melalui API internal.</p>
+    <section class="page" id="page-pelanggan" data-page="pelanggan" aria-labelledby="t-pelanggan" hidden>
+      <header class="page-head">
+        <h2 id="t-pelanggan" tabindex="-1">Pelanggan</h2>
+        <p>Sebaran pelanggan, pelanggan teratas, dan kinerja sales representative.</p>
+      </header>
+      <div class="grid">
+      <section class="panel span-5" data-widget="customers-by-country" aria-labelledby="h-customers-by-country">
+        <header class="panel-head"><h3 id="h-customers-by-country">5 negara dengan pelanggan terbanyak</h3></header>
+        <div class="panel-body" aria-busy="true"></div>
+        <p class="saran"><b>Saran:</b> Perkuat pasar utama, pertimbangkan ekspansi di negara berikutnya, dan lakukan pemasaran terarah di pasar yang lebih kecil.</p>
+      </section>
+      <section class="panel span-7" data-widget="top-customers" aria-labelledby="h-top-customers">
+        <header class="panel-head"><h3 id="h-top-customers">5 pelanggan dengan pesanan terbanyak</h3></header>
+        <div class="panel-body" aria-busy="true"></div>
+        <p class="saran"><b>Saran:</b> Jaga hubungan dengan pelanggan teratas, pahami preferensi mereka untuk menyesuaikan pemasaran, dan pertimbangkan perluasan lini produk.</p>
+      </section>
+      <section class="panel span-12" data-widget="sales-reps" aria-labelledby="h-sales-reps">
+        <header class="panel-head"><h3 id="h-sales-reps">Pelanggan dan pesanan per sales representative</h3></header>
+        <div class="panel-body" aria-busy="true"></div>
+        <p class="saran"><b>Saran:</b> Beri apresiasi pada karyawan berkinerja tinggi dan dorong yang lain untuk meningkatkan keterlibatan pelanggan.</p>
+      </section>
+      </div>
+    </section>
+
+    <section class="page" id="page-operasional" data-page="operasional" aria-labelledby="t-operasional" hidden>
+      <header class="page-head">
+        <h2 id="t-operasional" tabindex="-1">Operasional</h2>
+        <p>Verifikasi pesanan yang ditahan, tinjau riwayat keputusan, dan pantau pengiriman.</p>
+      </header>
+      <div class="grid">
+      <section class="panel span-12" data-widget="order-review" aria-labelledby="h-order-review">
+        <header class="panel-head"><h3 id="h-order-review">Pesanan menunggu verifikasi (On Hold)</h3></header>
+        <div class="panel-body" aria-busy="true"></div>
+        <p class="saran"><b>Saran:</b> Hubungi pelanggan untuk menyelesaikan kendala, cek ketersediaan produk, dan pastikan proses pembayaran lancar sebelum menyetujui. Setiap keputusan tercatat di riwayat.</p>
+      </section>
+      <section class="panel span-7" data-widget="status-history" aria-labelledby="h-status-history">
+        <header class="panel-head"><h3 id="h-status-history">Riwayat perubahan status</h3></header>
+        <div class="panel-body" aria-busy="true"></div>
+      </section>
+      <section class="panel span-5" data-widget="slowest-shipping" aria-labelledby="h-slowest-shipping">
+        <header class="panel-head"><h3 id="h-slowest-shipping">5 pengiriman paling lambat</h3></header>
+        <div class="panel-body" aria-busy="true"></div>
+        <p class="saran"><b>Saran:</b> Percepat pemrosesan dari pesanan hingga pengiriman, optimalkan stok, dan jaga transparansi status pesanan.</p>
+      </section>
+      </div>
+    </section>
+
+    <section class="page" id="page-insight" data-page="insight" aria-labelledby="t-insight" hidden>
+      <header class="page-head">
+        <h2 id="t-insight" tabindex="-1">Insight dan rekomendasi</h2>
+        <p>Temuan dan rekomendasi yang disusun otomatis dari data terbaru.</p>
+      </header>
+      <div class="panel" data-widget="insights"><div class="panel-body" aria-busy="true"></div></div>
+    </section>
+
+    <section class="page" id="page-sistem" data-page="sistem" aria-labelledby="t-sistem" hidden>
+      <header class="page-head">
+        <h2 id="t-sistem" tabindex="-1">Status sistem</h2>
+        <p>Kesehatan API, database, dan log terpusat.</p>
+      </header>
+      <div class="stack">
+        <div class="panel" data-widget="system-status">
+          <header class="panel-head"><h3>API dan database</h3></header>
+          <div class="panel-body" aria-busy="true"></div>
+        </div>
+        <div class="panel" data-widget="log-pipeline">
+          <header class="panel-head"><h3>Log terpusat (Fluent Bit ke PostgreSQL)</h3></header>
+          <div class="panel-body" aria-busy="true"></div>
+        </div>
+      </div>
+    </section>
+
+    <p class="foot">Dashboard tanpa login. Data dibaca dari PostgreSQL melalui API internal; perubahan status pesanan dicatat di riwayat audit.</p>
   </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="vendor/chart.umd.js"></script>
   <script type="module" src="js/main.js"></script>

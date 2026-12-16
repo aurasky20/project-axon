@@ -10,7 +10,8 @@ import unorderedProducts from './unorderedProducts.js';
 import customersByCountry from './customersByCountry.js';
 import topCustomers from './topCustomers.js';
 import salesReps from './salesReps.js';
-import onHoldOrders from './onHoldOrders.js';
+import orderReview from './orderReview.js';
+import statusHistory from './statusHistory.js';
 import slowestShipping from './slowestShipping.js';
 import insights from './insights.js';
 import systemStatus from './systemStatus.js';
@@ -20,5 +21,5 @@ export const widgets = [
   kpiStrip, ordersByYear, monthlyOrders, paymentsByYear, orderStatus,
   topProducts, productLines, vendors, unorderedProducts,
   customersByCountry, topCustomers, salesReps,
-  onHoldOrders, slowestShipping, insights, systemStatus, logPipeline,
+  orderReview, statusHistory, slowestShipping, insights, systemStatus, logPipeline,
 ];

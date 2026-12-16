@@ -6,7 +6,7 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "check": "node --check src/server.js && node --check src/db.js && node --check src/routes/dashboard.js && node --check src/routes/monitor.js"
+    "check": "node --check src/server.js && node --check src/db.js && node --check src/routes/dashboard.js && node --check src/routes/monitor.js && node --check src/routes/operations.js && node --check src/logger.js"
   },
   "engines": { "node": ">=22" },
   "dependencies": {

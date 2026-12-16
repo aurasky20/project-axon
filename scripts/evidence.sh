@@ -42,6 +42,7 @@ run db-privileges.txt      docker compose exec -T db psql -U "$POSTGRES_USER" -d
 run fluentbit-health.txt   curl -fsS http://127.0.0.1:2020/api/v1/health
 run fluentbit-metrics.txt  curl -fsS http://127.0.0.1:2020/api/v1/metrics
 run log-summary.txt        docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c 'SELECT * FROM v_log_by_service'
+run order-status-audit.txt docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c 'SELECT * FROM v_order_status_log'
 run backups.txt            bash -c 'ls -l backup/ 2>/dev/null; cd backup 2>/dev/null && sha256sum --check *.sha256 2>&1'
 
 if [[ "${1:-}" == "--run-tests" ]]; then

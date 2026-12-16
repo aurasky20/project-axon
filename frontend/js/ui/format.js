@@ -34,3 +34,16 @@ export function fmtDateTime(iso) {
   const d = new Date(iso);
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()} ${fmtClock(iso)}`;
 }
+
+// Label status pesanan dalam bahasa Indonesia (nilai di database tetap bahasa Inggris)
+export const STATUS_LABEL = {
+  'On Hold': 'Ditahan',
+  Approved: 'Disetujui',
+  Rejected: 'Ditolak',
+  Shipped: 'Terkirim',
+  Resolved: 'Selesai',
+  Cancelled: 'Dibatalkan',
+  'In Process': 'Diproses',
+  Disputed: 'Sengketa',
+};
+export const fmtStatus = (status) => STATUS_LABEL[status] ?? status;

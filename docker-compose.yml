@@ -30,7 +30,8 @@ services:
       APP_DB_USER: ${APP_DB_USER}
       FLUENTBIT_DB_USER: ${FLUENTBIT_DB_USER:-fluentbit_user}
       LOG_READER_USER: ${LOG_READER_USER:-log_reader}
-    secrets: [db_admin_password, app_db_password, fluentbit_db_password, log_reader_password]
+      OPS_DB_USER: ${OPS_DB_USER:-axon_ops}
+    secrets: [db_admin_password, app_db_password, fluentbit_db_password, log_reader_password, ops_db_password]
     volumes:
       - pg-data:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro
@@ -78,7 +79,9 @@ services:
       DB_NAME: ${POSTGRES_DB}
       DB_USER: ${APP_DB_USER}
       DB_PASSWORD_FILE: /run/secrets/app_db_password
-    secrets: [app_db_password]
+      DB_OPS_USER: ${OPS_DB_USER:-axon_ops}            # role penulis terbatas (ubah status pesanan)
+      DB_OPS_PASSWORD_FILE: /run/secrets/ops_db_password
+    secrets: [app_db_password, ops_db_password]
     networks: [web-net, db-net]
     depends_on:
       db:
@@ -220,5 +223,7 @@ secrets:
     file: ./secrets/fluentbit_db_password.txt
   log_reader_password:
     file: ./secrets/log_reader_password.txt
+  ops_db_password:
+    file: ./secrets/ops_db_password.txt
   pgadmin_password:
     file: ./secrets/pgadmin_password.txt

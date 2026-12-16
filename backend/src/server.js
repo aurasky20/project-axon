@@ -4,13 +4,10 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { randomUUID } = require('crypto');
 const { pool } = require('./db');
+const { log } = require('./logger');
 const monitorRoutes = require('./routes/monitor');
 const dashboardRoutes = require('./routes/dashboard');
-
-// Log terstruktur: satu baris JSON per kejadian
-function log(level, fields) {
-  console.log(JSON.stringify({ ts: new Date().toISOString(), level, service: 'axon-api', ...fields }));
-}
+const operationsRoutes = require('./routes/operations');
 
 const app = express();
 app.disable('x-powered-by');
@@ -40,9 +37,12 @@ app.use((req, res, next) => {
   next();
 });
 
-// API hanya membaca data
+// API hanya membaca data, kecuali satu endpoint tulis terbatas: POST /api/orders/:n/status
+const WRITE_ROUTE = /^\/orders\/\d+\/status$/;
 app.use('/api', (req, res, next) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
+  const readOnly = req.method === 'GET' || req.method === 'HEAD';
+  const allowedWrite = req.method === 'POST' && WRITE_ROUTE.test(req.path);
+  if (!readOnly && !allowedWrite) {
     return res.status(405).json({ error: 'Metode tidak diizinkan' });
   }
   res.set('Cache-Control', 'no-store');
@@ -50,10 +50,14 @@ app.use('/api', (req, res, next) => {
 });
 app.use('/api', monitorRoutes);
 app.use('/api', dashboardRoutes);
+app.use('/api', operationsRoutes);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Endpoint tidak ditemukan' }));
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
+  if (err.status && err.status >= 400 && err.status < 500) { // mis. JSON rusak / body terlalu besar
+    return res.status(err.status).json({ error: 'Permintaan tidak valid' });
+  }
   log('error', { request_id: req.id, msg: err.message, path: req.originalUrl.split('?')[0] });
   res.status(500).json({ error: 'Terjadi kesalahan pada server' });
 });

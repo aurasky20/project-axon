@@ -18,9 +18,9 @@ Browser ──HTTPS──> proxy (Nginx) ──web-net──> backend (Node.js) 
 | --- | --- |
 | `docker-compose.yml`, `.env.example` | Layanan, network, volume, secret, logging driver |
 | `nginx/conf/` | `default.conf` (proxy, TLS, log JSON), `security-headers.inc` |
-| `db/init/` | `01-schema.sql`, `02-data.sql`, `03-views.sql`, `04-roles.sh`, `05-logging.sh` |
-| `backend/` | API Express + `pg` (hanya GET), Dockerfile multi-stage non-root |
-| `frontend/` | `index.html`, `css/`, `js/widgets/*.js` (satu file per widget), Chart.js lokal di `vendor/` |
+| `db/init/` | `01-schema.sql`, `02-data.sql`, `03-views.sql`, `04-roles.sh`, `05-logging.sh`, `06-operations.sh` (ubah status pesanan + audit) |
+| `backend/` | API Express + `pg` (GET, dan satu POST terbatas untuk ubah status), Dockerfile multi-stage non-root |
+| `frontend/` | `index.html` (7 halaman), `css/`, `js/router.js` (navigasi satu halaman), `js/widgets/*.js` (satu file per widget), Chart.js lokal di `vendor/` |
 | `fluent-bit/` | `fluent-bit.conf`, `parsers.conf` |
 | `pgadmin/servers.json` | Pendaftaran server untuk pgAdmin (opsional) |
 | `queries/analysis.sql` | Query analisis log |
@@ -40,7 +40,7 @@ Browser ──HTTPS──> proxy (Nginx) ──web-net──> backend (Node.js) 
 unzip axon-dashboard.zip && cd axon-dashboard
 ./scripts/setup.sh
 ```
-Skrip membuat `.env`, password acak di `secrets/` (admin DB, role aplikasi, Fluent Bit, analis log, pgAdmin), `secrets/fluentbit.env`, serta sertifikat TLS self-signed di `certs/`.
+Skrip membuat `.env`, password acak di `secrets/` (admin DB, role aplikasi, role operasional, Fluent Bit, analis log, pgAdmin), `secrets/fluentbit.env`, serta sertifikat TLS self-signed di `certs/`.
 Jika muncul `bad interpreter ^M`: `sed -i 's/\r$//' scripts/*.sh db/init/*.sh`.
 
 ### 3. Menyalakan semua layanan
@@ -56,6 +56,33 @@ Cek cepat: `curl -k https://localhost:8443/api/health` harus membalas `{"status"
 
 Port web terikat ke `127.0.0.1`. Agar bisa diakses dari jaringan/VPS, ubah `BIND_ADDR=0.0.0.0` di `.env`, jalankan `docker compose up -d`, dan batasi dengan firewall.
 
+### Menggunakan dashboard
+Dashboard terdiri dari **7 halaman** yang dipilih lewat menu kiri. Mengklik menu **berpindah halaman** (bukan scroll), alamat berubah (`#penjualan`, `#produk`, dst.), dan tombol Back/Forward browser berfungsi. Setiap halaman hanya memuat datanya sendiri.
+
+| Menu | Isi |
+| --- | --- |
+| Ringkasan | KPI, pesanan per tahun, pesanan menurut status |
+| Penjualan | Pesanan per bulan, pembayaran per tahun |
+| Produk | 10 produk teratas, lini produk, vendor, produk belum terjual |
+| Pelanggan | Negara, pelanggan teratas, sales representative |
+| Operasional | **Verifikasi pesanan On Hold (Setujui/Tolak)**, riwayat keputusan, pengiriman terlambat |
+| Insight dan rekomendasi | Temuan dan rekomendasi otomatis dari data |
+| Status sistem | API, database, dan log terpusat |
+
+**Mengubah status pesanan (menu Operasional)**
+1. Pada tabel "Pesanan menunggu verifikasi", klik **Setujui** atau **Tolak** pada baris pesanan.
+2. Isi catatan (opsional), lalu klik **Ya, setujui** / **Ya, tolak**. Klik **Batal** untuk membatalkan.
+3. Pesanan keluar dari antrean, KPI "Pesanan On Hold" berkurang, dan keputusan muncul di tabel "Riwayat perubahan status".
+4. Salah klik? Pada riwayat, klik **Kembalikan ke Ditahan** (hanya untuk keputusan terakhir pada pesanan tersebut).
+
+| Label di dashboard | Nilai di database (`orders.status`) |
+| --- | --- |
+| Ditahan | `On Hold` |
+| Disetujui | `Approved` |
+| Ditolak | `Rejected` |
+
+Hanya perubahan `On Hold ↔ Approved/Rejected` yang diizinkan; pesanan berstatus lain (mis. Shipped) tidak dapat diubah.
+
 ### 5. Mengisi panel log terpusat dengan data
 Panel "Log terpusat" terisi otomatis dari lalu lintas dashboard (Nginx dan API). Untuk demonstrasi 3 sumber log (INFO/WARN/ERROR):
 ```bash
@@ -68,7 +95,8 @@ Panel "Log terpusat" terisi otomatis dari lalu lintas dashboard (Nginx dan API).
 ./scripts/test-web.sh           # Bab 4: redirect, TLS, header, isolasi, log
 ./scripts/test-db.sh            # Bab 5: least privilege, constraint, backup-restore
 ./scripts/test-logging.sh       # Bab 6: log masuk ke PostgreSQL, JSONB, pemisahan hak
-./scripts/test-all.sh           # ketiganya sekaligus
+./scripts/test-ops.sh           # fitur ubah status: hak akses, validasi, siklus keputusan, audit
+./scripts/test-all.sh           # semuanya sekaligus
 ```
 Opsi uji yang mengganggu layanan sementara: `--with-failure` (web: backend dimatikan), `--with-restart` (db: restart untuk bukti persistensi), serta `./scripts/test-buffering.sh` (db dihentikan ±40 detik untuk uji buffer Fluent Bit). Setiap uji mencetak `[PASS]`/`[FAIL]` dan ringkasan.
 
@@ -84,15 +112,17 @@ docker compose down            # hapus container, data tetap ada
 docker compose down -v         # hapus container DAN semua data (database dibuat ulang dari db/init)
 ```
 
-### Upgrade dari versi sebelumnya (sudah pernah `up` sebelum Bab 6 ditambahkan)
-Init script hanya berjalan pada volume kosong. Pilih salah satu:
+### Upgrade dari versi sebelumnya (sudah pernah `up` sebelum Bab 6 atau fitur ubah status ditambahkan)
+Init script hanya berjalan pada volume kosong. `setup.sh` selalu aman diulang (hanya membuat secret yang belum ada). Pilih salah satu:
 - **Data lab boleh dihapus:** `./scripts/setup.sh && docker compose down -v && docker compose up -d --build`
 - **Data dipertahankan:**
   ```bash
   ./scripts/setup.sh                       # membuat secret baru untuk Fluent Bit dan analis
   docker compose up -d --build             # db dibuat ulang (volume tetap), fluent-bit ikut berjalan
   docker compose exec db sh /docker-entrypoint-initdb.d/05-logging.sh   # idempotent
+  docker compose exec db sh /docker-entrypoint-initdb.d/06-operations.sh # fitur ubah status (idempotent)
   ```
+  Setelah itu `docker compose up -d --build` lagi agar backend memakai secret role operasional, dan muat ulang browser (Ctrl+F5).
 
 ---
 
@@ -194,6 +224,23 @@ Batasan yang perlu dijelaskan di laporan:
 
 ---
 
+### Fitur ubah status pesanan: kontrol keamanan
+
+Dashboard sebelumnya hanya-baca. Satu jalur tulis ditambahkan dengan lapisan kontrol berikut:
+
+| Lapisan | Kontrol |
+| --- | --- |
+| Nginx | Hanya `POST /api/orders/<angka>/status` yang boleh menulis; route lain tetap GET/HEAD; body maks. 2 KB; rate limit 2 req/detik (burst 5) |
+| API | Header `X-Requested-With` wajib, `Content-Type: application/json`, `Origin` harus sama dengan Host (perlindungan CSRF), validasi nomor pesanan, status (whitelist), dan catatan (maks. 200 karakter, karakter kontrol dibuang), rate limit 20 perubahan/menit |
+| Database | Role terpisah `axon_ops` tanpa hak tabel: hanya `EXECUTE` pada fungsi `change_order_status()`; role baca-saja `axon_app` tidak dapat memanggilnya |
+| Aturan bisnis | Fungsi mengunci baris pesanan (`FOR UPDATE`) dan hanya mengizinkan `On Hold → Approved/Rejected` dan sebaliknya; selain itu dijawab 409 |
+| Audit | Setiap perubahan dicatat di `ops.order_status_log` (status lama/baru, catatan, `request_id`, waktu) dan di log aplikasi (`order_status_changed`) yang masuk ke Fluent Bit |
+| Pengujian | `scripts/test-ops.sh` dan bagian "Route tulis" di `scripts/test-web.sh` |
+
+**Risiko tersisa yang harus dijelaskan di laporan:** dashboard tanpa login, sehingga siapa pun yang dapat menjangkau alamat dashboard dapat menyetujui atau menolak pesanan. Karena itu port web default hanya terbuka di `127.0.0.1`. Sebelum `BIND_ADDR=0.0.0.0` atau dipakai di jaringan sungguhan, tambahkan autentikasi (mis. Basic Auth di Nginx atau SSO) dan identitas pengguna pada audit.
+
+---
+
 ## Laporan dan evidence
 
 ```bash
@@ -209,6 +256,8 @@ Query "On Hold" di PPT menggabungkan tabel `payments`, sehingga jumlah produk da
 
 | Gejala | Tindakan |
 | --- | --- |
+| Tombol Setujui/Tolak menampilkan "Fitur ubah status belum dikonfigurasi" | Secret/variabel role operasional belum ada: jalankan `./scripts/setup.sh`, `docker compose up -d --build`, dan `06-operations.sh` (lihat Upgrade) |
+| Tombol Setujui/Tolak menampilkan "header keamanan tidak ada" atau "permission denied" | Muat ulang browser dengan Ctrl+F5 (JavaScript lama di cache); pastikan role `axon_ops` dibuat (`\du`) |
 | Panel menulis "Data tidak dapat dimuat" | `docker compose logs backend db`; cek `docker compose ps` |
 | `port is already allocated` | Ubah `HTTPS_PORT`/`HTTP_PORT` di `.env` (24224 dan 2020 harus kosong; hentikan stack lain) |
 | Panel log kosong | `curl http://127.0.0.1:2020/api/v1/health`; `docker compose logs fluent-bit`; jalankan `./scripts/generate-logs.sh` |

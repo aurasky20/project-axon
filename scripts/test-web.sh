@@ -44,6 +44,14 @@ check_not "Backend tidak dapat diakses langsung dari host (port 3000)" curl -s -
 check "Proxy dapat menjangkau backend lewat nama service" docker compose exec -T proxy wget -qO- http://backend:3000/api/health
 check_not "Proxy TIDAK dapat menjangkau db (beda network)" docker compose exec -T proxy getent hosts db
 
+echo "-- Route tulis (ubah status pesanan) tanpa mengubah data"
+expect_code "GET ke route tulis ditolak Nginx"                 '^403$' "$BASE_HTTPS/api/orders/10100/status"
+expect_code "POST tanpa header X-Requested-With ditolak"       '^403$' -X POST -H 'Content-Type: application/json' -d '{"status":"Approved"}' "$BASE_HTTPS/api/orders/10100/status"
+expect_code "POST dengan Origin lintas-situs ditolak"          '^403$' -X POST -H 'Content-Type: application/json' -H 'X-Requested-With: axon-dashboard' -H 'Origin: https://evil.example' -d '{"status":"Approved"}' "$BASE_HTTPS/api/orders/10100/status"
+expect_code "Status tujuan tidak valid -> 400"                 '^400$' -X POST -H 'Content-Type: application/json' -H 'X-Requested-With: axon-dashboard' -d '{"status":"Shipped"}' "$BASE_HTTPS/api/orders/10100/status"
+expect_code "Pesanan tidak ada -> 404"                         '^404$' -X POST -H 'Content-Type: application/json' -H 'X-Requested-With: axon-dashboard' -d '{"status":"Approved"}' "$BASE_HTTPS/api/orders/99999999/status"
+expect_code "Pesanan Shipped tidak boleh disetujui -> 409"     '^409$' -X POST -H 'Content-Type: application/json' -H 'X-Requested-With: axon-dashboard' -d '{"status":"Approved"}' "$BASE_HTTPS/api/orders/10100/status"
+
 curl -ks -m 10 -o /dev/null "$BASE_HTTPS/api/summary"   # pastikan ada entri log terbaru
 check "Access log JSON dengan request_id tersimpan di host" bash -c 'tail -n 20 logs/nginx/access.log | grep -q "\"request_id\""'
 info "Port terbuka: $(docker compose port proxy 443 2>/dev/null | tr '\n' ' ')"

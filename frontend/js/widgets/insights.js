@@ -41,7 +41,7 @@ export default {
       el('li', {}, b('Promosikan produk terlaris: '), `fokuskan pemasaran pada ${p1.product_name} dan ${p2.product_name}, dan pastikan stoknya selalu ada.`),
       el('li', {}, b('Kemitraan vendor: '), `perkuat kerja sama dengan ${topVendors.map((v) => v.product_vendor).join(', ')}.`),
       el('li', {}, b('Pengakuan karyawan: '), 'terapkan program apresiasi dan jalur pengembangan karier untuk menjaga talenta terbaik.'),
-      el('li', {}, b('Tindak lanjut operasional: '), `${fmtNumber(d.onHold.length)} pesanan On Hold perlu segera diselesaikan` + (d.unordered.length ? `, dan ${fmtNumber(d.unordered.length)} produk belum pernah dipesan (${d.unordered.map((u) => u.product_name).join(', ')}) perlu ditinjau.` : '.')),
+      el('li', {}, b('Tindak lanjut operasional: '), (d.onHold.length ? `${fmtNumber(d.onHold.length)} pesanan On Hold perlu segera diverifikasi` : 'tidak ada pesanan On Hold yang tertunda') + (d.unordered.length ? `, dan ${fmtNumber(d.unordered.length)} produk belum pernah dipesan (${d.unordered.map((u) => u.product_name).join(', ')}) perlu ditinjau.` : '.')),
     ];
 
     root.append(el('div', { class: 'cols' },

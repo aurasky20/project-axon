@@ -39,3 +39,8 @@ export const gridScale = (extra = {}) => ({
 export const plainScale = (extra = {}) => ({
   grid: { display: false }, border: { color: COLORS.grid }, ticks: { color: COLORS.text }, ...extra,
 });
+
+// Dipanggil setelah halaman ditampilkan agar chart menyesuaikan ukuran kontainernya
+export function resizeCharts() {
+  for (const chart of instances.values()) chart.resize();
+}

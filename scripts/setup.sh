@@ -20,6 +20,7 @@ gen app_db_password.txt
 gen pgadmin_password.txt
 gen fluentbit_db_password.txt
 gen log_reader_password.txt
+gen ops_db_password.txt
 
 # Fluent Bit hanya dapat membaca password lewat environment variable: buat env file dari secret yang sama
 printf 'FLUENTBIT_DB_PASSWORD=%s\n' "$(cat secrets/fluentbit_db_password.txt)" > secrets/fluentbit.env

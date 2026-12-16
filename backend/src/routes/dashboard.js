@@ -17,6 +17,7 @@ const ENDPOINTS = {
   'vendors': { view: 'v_vendors' },
   'on-hold-orders': { view: 'v_on_hold_orders' },
   'slowest-shipping': { view: 'v_slowest_shipping' },
+  'status-history': { view: 'v_order_status_log' },
   'order-status': { view: 'v_order_status' },
   // Bab 6: ringkasan log terpusat (view agregat; role aplikasi tidak bisa membaca tabel log)
   'log-services': { view: 'v_log_by_service' },

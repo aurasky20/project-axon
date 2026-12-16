@@ -1,5 +1,5 @@
 import { drawChart, COLORS } from '../ui/chartKit.js';
-import { fmtNumber } from '../ui/format.js';
+import { fmtNumber, fmtStatus } from '../ui/format.js';
 
 export default {
   id: 'order-status',
@@ -8,7 +8,7 @@ export default {
     drawChart(root, this.id, {
       type: 'doughnut',
       data: {
-        labels: status.map((s) => s.status),
+        labels: status.map((s) => fmtStatus(s.status)),
         datasets: [{ data: status.map((s) => s.total_orders), backgroundColor: COLORS.series, borderWidth: 1, borderColor: '#fff' }],
       },
       options: {
