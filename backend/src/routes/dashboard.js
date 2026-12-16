@@ -18,6 +18,10 @@ const ENDPOINTS = {
   'on-hold-orders': { view: 'v_on_hold_orders' },
   'slowest-shipping': { view: 'v_slowest_shipping' },
   'order-status': { view: 'v_order_status' },
+  // Bab 6: ringkasan log terpusat (view agregat; role aplikasi tidak bisa membaca tabel log)
+  'log-services': { view: 'v_log_by_service' },
+  'log-per-minute': { view: 'v_log_per_minute' },
+  'log-issues': { view: 'v_log_issues' },
 };
 
 const router = express.Router();

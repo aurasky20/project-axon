@@ -2,120 +2,223 @@
 
 Dashboard web hanya-baca (tanpa login) untuk memantau penjualan Axon, berdasarkan README dan PPT "SQL Case Study".
 Data disimpan di PostgreSQL (hasil konversi dump MySQL `classicmodels`), disajikan lewat API Node.js, dan diakses melalui Nginx (HTTPS).
+Log semua layanan dikumpulkan Fluent Bit ke PostgreSQL dan ringkasannya tampil di dashboard.
 
 ```
-Browser ──HTTPS 8443──> proxy (Nginx) ──web-net──> backend (Node.js) ──db-net──> db (PostgreSQL)
-                         │ file statis dashboard                         (db-net internal, tanpa port ke host)
+Browser ──HTTPS──> proxy (Nginx) ──web-net──> backend (Node.js) ──db-net──> db (PostgreSQL)
+                      │ file statis                 │                          ▲
+                      │ log stdout                  │ log stdout               │ INSERT (role fluentbit_user)
+                      └──── Docker fluentd driver ──┴──> fluent-bit (127.0.0.1:24224) ──┘
 ```
+`db-net` bersifat internal (tanpa akses keluar), PostgreSQL tanpa port ke host, dan hanya `proxy` yang membuka port web.
 
-## Struktur
+## Struktur proyek
 
-| Folder        | Isi                                                                                                                             |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `db/init/`    | `01-schema.sql`, `02-data.sql` (hasil konversi), `03-views.sql` (view tiap widget), `04-roles.sh` (role `axon_app` hak minimum) |
-| `backend/`    | API Express + `pg`, Dockerfile multi-stage, user non-root                                                                       |
-| `frontend/`   | `index.html`, `css/`, `js/widgets/*.js` (satu file per widget), Chart.js lokal di `vendor/`                                     |
-| `nginx/conf/` | Reverse proxy, TLS, header keamanan, rate limit                                                                                 |
-| `scripts/`    | `setup.sh`, `backup.sh`, `verify-restore.sh`, `convert_mysql_dump.py`                                                           |
+| Lokasi | Isi |
+| --- | --- |
+| `docker-compose.yml`, `.env.example` | Layanan, network, volume, secret, logging driver |
+| `nginx/conf/` | `default.conf` (proxy, TLS, log JSON), `security-headers.inc` |
+| `db/init/` | `01-schema.sql`, `02-data.sql`, `03-views.sql`, `04-roles.sh`, `05-logging.sh` |
+| `backend/` | API Express + `pg` (hanya GET), Dockerfile multi-stage non-root |
+| `frontend/` | `index.html`, `css/`, `js/widgets/*.js` (satu file per widget), Chart.js lokal di `vendor/` |
+| `fluent-bit/` | `fluent-bit.conf`, `parsers.conf` |
+| `pgadmin/servers.json` | Pendaftaran server untuk pgAdmin (opsional) |
+| `queries/analysis.sql` | Query analisis log |
+| `scripts/` | `setup.sh`, `test-*.sh`, `backup.sh`, `restore-test.sh`, `evidence.sh`, `log-retention.sh`, dll. |
 
-## Menjalankan
+---
 
-Prasyarat: Docker + Docker Compose, `openssl`, shell bash (Linux/macOS/WSL).
+## Manual menjalankan
 
+### 1. Prasyarat
+- Docker dan Docker Compose v2 (`docker compose version`), serta `openssl` dan `curl`.
+- Windows: gunakan **WSL 2** (Ubuntu) dengan integrasi Docker Desktop aktif, simpan proyek di filesystem WSL (mis. `~/axon-dashboard`), dan jalankan semua perintah dari terminal WSL.
+- Port 8080, 8443, 24224, 2020 (dan 5050 untuk pgAdmin) harus kosong.
+
+### 2. Persiapan (sekali saja)
 ```bash
-./scripts/setup.sh                 # .env, secret acak, sertifikat self-signed
+unzip axon-dashboard.zip && cd axon-dashboard
+./scripts/setup.sh
+```
+Skrip membuat `.env`, password acak di `secrets/` (admin DB, role aplikasi, Fluent Bit, analis log, pgAdmin), `secrets/fluentbit.env`, serta sertifikat TLS self-signed di `certs/`.
+Jika muncul `bad interpreter ^M`: `sed -i 's/\r$//' scripts/*.sh db/init/*.sh`.
+
+### 3. Menyalakan semua layanan
+```bash
 docker compose up -d --build
-docker compose ps                  # db, backend, proxy harus (healthy)
+docker compose ps
 ```
+Tunggu 1-3 menit pada run pertama. Hasil yang benar: `axon-db`, `axon-api`, dan `axon-proxy` berstatus **healthy**, `axon-fluentbit` **running**. Saat pertama kali menyala, database memuat skema, data, view, role, dan schema log dari `db/init/`.
 
-Buka https://localhost:8443 (peringatan sertifikat normal untuk self-signed). pgAdmin opsional:
-`docker compose --profile tools up -d`, lalu http://localhost:5050 (password di `secrets/pgadmin_password.txt`).
+### 4. Membuka dashboard
+Buka **https://localhost:8443** (peringatan sertifikat normal untuk self-signed: *Advanced* lalu *Proceed*).
+Cek cepat: `curl -k https://localhost:8443/api/health` harus membalas `{"status":"ok","db":"up",...}`.
 
-Data diubah dari dump baru: `python3 scripts/convert_mysql_dump.py dump.sql db/init/02-data.sql`, lalu `docker compose down -v` dan `up` lagi (init script hanya jalan saat volume kosong).
+Port web terikat ke `127.0.0.1`. Agar bisa diakses dari jaringan/VPS, ubah `BIND_ADDR=0.0.0.0` di `.env`, jalankan `docker compose up -d`, dan batasi dengan firewall.
 
-## Widget dashboard (sesuai PPT)
-
-Ringkasan KPI, pesanan per tahun/bulan, pembayaran per tahun, status pesanan, 10 produk teratas, lini produk, vendor, produk belum pernah dipesan, 5 negara pelanggan terbanyak, 5 pelanggan teratas, pelanggan per sales rep, pesanan On Hold, 5 pengiriman terlama, insight dan rekomendasi (dibuat dari data langsung), serta status sistem (API, database, jumlah baris tabel). Data diperbarui otomatis tiap 60 detik.
-
-Catatan akurasi: query "On Hold" di PPT menggabungkan tabel `payments`, sehingga jumlah produk dan nilai pesanan berlipat. View `v_on_hold_orders` tidak memakai join itu, jadi angkanya lebih kecil dan benar (mis. pesanan 10334: 6 produk, US$ 23.014,17).
-
-## Langkah DevSecOps (Bab 1-5)
-
-### Bab 1: Fondasi dan kerangka DevSecOps
-
-1. Buat repositori Git, commit awal, tambahkan `.gitignore` (sudah menolak `.env`, `secrets/`, `certs/`, `backup/`).
-2. Susun daftar aset dan ancaman sederhana lalu catat kontrol yang dipakai:
-
-| Ancaman                      | Kontrol di proyek ini                                        |
-| ---------------------------- | ------------------------------------------------------------ |
-| Database terbuka ke jaringan | Tanpa `ports` pada db, `db-net` bersifat internal            |
-| Kebocoran password           | Docker secret (file), bukan di Dockerfile atau repo          |
-| Akun aplikasi terlalu kuat   | Role `axon_app`: hanya SELECT pada view, transaksi read-only |
-| Penyadapan trafik            | TLS di Nginx, HSTS                                           |
-| XSS / clickjacking           | CSP ketat, `X-Frame-Options`, teks UI lewat `textContent`    |
-| Penyalahgunaan API           | Hanya GET, rate limit Nginx + Express, `helmet`              |
-| Kehilangan data              | Volume persisten, `backup.sh`, `verify-restore.sh`           |
-
-3. Terapkan prinsip shift-left: semua konfigurasi (compose, Nginx, SQL) disimpan di Git dan di-review sebelum merge.
-
-### Bab 2: Docker
-
+### 5. Mengisi panel log terpusat dengan data
+Panel "Log terpusat" terisi otomatis dari lalu lintas dashboard (Nginx dan API). Untuk demonstrasi 3 sumber log (INFO/WARN/ERROR):
 ```bash
-docker --version && docker compose version
-docker run --rm hello-world
+./scripts/generate-logs.sh      # 3 container generator, ~20 detik
+./scripts/query-logs.sh         # query analisis sebagai role analis (read-only)
 ```
 
-Simpan screenshot hasilnya. Di proyek ini container dikeraskan: `USER node`, `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges`, batas memori dan PID.
-
-### Bab 3: Network, volume, Compose
-
-1. `docker compose up -d --build`
-2. Bukti isolasi network:
-   ```bash
-   docker network ls
-   docker compose exec proxy wget -qO- http://backend:3000/api/health   # berhasil
-   docker compose exec proxy getent hosts db                            # tidak ditemukan (beda network)
-   docker volume ls                                                     # axon-dashboard_pg-data
-   ```
-3. Bukti persistensi: `docker compose restart db`, data dashboard tetap ada.
-
-### Bab 4: Web service, reverse proxy, TLS
-
+### 6. Menjalankan uji penerimaan (Bab 4, 5, 6)
 ```bash
-curl -kI https://localhost:8443                 # header keamanan
-curl -I  http://localhost:8080                  # 301 ke HTTPS
-curl -k  https://localhost:8443/api/health
-curl -kX POST https://localhost:8443/api/summary   # 403/405 (hanya GET)
-tail -f logs/nginx/access.log
-openssl s_client -connect localhost:8443 -brief </dev/null
+./scripts/test-web.sh           # Bab 4: redirect, TLS, header, isolasi, log
+./scripts/test-db.sh            # Bab 5: least privilege, constraint, backup-restore
+./scripts/test-logging.sh       # Bab 6: log masuk ke PostgreSQL, JSONB, pemisahan hak
+./scripts/test-all.sh           # ketiganya sekaligus
+```
+Opsi uji yang mengganggu layanan sementara: `--with-failure` (web: backend dimatikan), `--with-restart` (db: restart untuk bukti persistensi), serta `./scripts/test-buffering.sh` (db dihentikan ±40 detik untuk uji buffer Fluent Bit). Setiap uji mencetak `[PASS]`/`[FAIL]` dan ringkasan.
+
+### 7. pgAdmin (opsional)
+```bash
+docker compose --profile tools up -d pgadmin
+```
+Buka http://localhost:5050, login dengan `PGADMIN_EMAIL` di `.env` dan password di `secrets/pgadmin_password.txt`. Server "Axon PostgreSQL" sudah terdaftar (host `db`, bukan `localhost`); password admin DB ada di `secrets/db_admin_password.txt`.
+
+### 8. Mematikan dan membersihkan
+```bash
+docker compose down            # hapus container, data tetap ada
+docker compose down -v         # hapus container DAN semua data (database dibuat ulang dari db/init)
 ```
 
-Catat identitas sertifikat, masa berlaku, dan hasil redirect. Sertifikat self-signed hanya untuk lab; di produksi pakai CA tepercaya (Let's Encrypt).
+### Upgrade dari versi sebelumnya (sudah pernah `up` sebelum Bab 6 ditambahkan)
+Init script hanya berjalan pada volume kosong. Pilih salah satu:
+- **Data lab boleh dihapus:** `./scripts/setup.sh && docker compose down -v && docker compose up -d --build`
+- **Data dipertahankan:**
+  ```bash
+  ./scripts/setup.sh                       # membuat secret baru untuk Fluent Bit dan analis
+  docker compose up -d --build             # db dibuat ulang (volume tetap), fluent-bit ikut berjalan
+  docker compose exec db sh /docker-entrypoint-initdb.d/05-logging.sh   # idempotent
+  ```
 
-### Bab 5: PostgreSQL di Docker
+---
 
+## Konsep DevSecOps
+
+### Bab 4 — Web service container: Nginx, reverse proxy, TLS
+
+| Konsep dari bab | Penerapan di proyek |
+| --- | --- |
+| Web service sebagai boundary | Hanya `proxy` yang punya published port; `backend` dan `db` hanya di network internal |
+| Reverse proxy dan routing eksplisit | `/` file statis, `/api/` ke upstream `axon_api`; route lain 404; hanya GET/HEAD (POST ditolak 403) |
+| Header terpercaya | `X-Forwarded-For` diisi `$remote_addr` (nilai dari client tidak dipercaya); `X-Request-ID` dibuat Nginx dan diteruskan ke API |
+| TLS dan siklus hidup sertifikat | TLS 1.2/1.3, SAN `localhost`, key tidak masuk image/repo (`certs/` di-gitignore, mount read-only), HSTS |
+| Header keamanan | CSP ketat, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` (satu berkas `security-headers.inc`) |
+| Failure mode terkendali | Timeout 3s/10s; backend mati menghasilkan **503 JSON**, bukan halaman error mentah; rate limit menjawab 429 |
+| Liveness vs readiness | `/healthz` (Nginx hidup) untuk healthcheck proxy; `/api/health` (API + DB siap) untuk backend; `depends_on: service_healthy` |
+| Log akses sebagai evidence | Format JSON (waktu, request_id, method, path tanpa query, status, durasi, upstream) ke `logs/nginx/access.log` (bind mount) **dan** stdout |
+| Konfigurasi sebagai kode | Semua konfigurasi di Git; `nginx -t` dan `test-web.sh` sebagai uji regresi |
+
+Bukti untuk laporan (jalankan lalu screenshot):
+```bash
+docker compose ps
+curl -I http://localhost:8080/                      # 301 ke HTTPS
+curl -kI https://localhost:8443/                    # header keamanan + X-Request-ID
+openssl s_client -connect localhost:8443 -servername localhost -brief </dev/null
+curl --cacert certs/lab.crt https://localhost:8443/api/health      # sukses: SAN cocok
+curl --cacert certs/lab.crt --resolve wrong.example:8443:127.0.0.1 https://wrong.example:8443/   # gagal: hostname tidak cocok
+curl -kX POST https://localhost:8443/api/summary    # 403
+docker compose exec proxy getent hosts db           # kosong: proxy tidak bisa menjangkau db
+tail -n 5 logs/nginx/access.log
+./scripts/test-web.sh --with-failure
+```
+Risiko tersisa: sertifikat self-signed tidak dipercaya browser; koneksi proxy-ke-backend memakai HTTP di network privat (bukan end-to-end TLS). Produksi: sertifikat CA tepercaya (ACME), pertimbangkan TLS internal.
+
+### Bab 5 — PostgreSQL di Docker
+
+| Konsep dari bab | Penerapan di proyek |
+| --- | --- |
+| Data sebagai aset persisten | Named volume `pg-data`; volume bukan backup |
+| Init script hanya saat volume kosong | `db/init/01..05`; perubahan berikutnya lewat migrasi (lihat bagian Upgrade) |
+| Healthcheck | `pg_isready` dengan `start_period`; service lain menunggu `service_healthy` |
+| Least privilege | Role terpisah: admin (`axon_admin`), aplikasi (`axon_app`: hanya SELECT view `v_*`, transaksi read-only, `statement_timeout` 5s), Fluent Bit (hanya INSERT log), analis (`log_reader`: hanya SELECT log) |
+| Secret | Password sebagai Docker secret (file di `/run/secrets`), bukan di compose, Dockerfile, atau image; `.env` hanya konfigurasi non-rahasia |
+| Network | DB tanpa `ports`, `db-net` internal; pgAdmin hanya di `127.0.0.1:5050` dan profil opsional |
+| Constraint sebagai kontrol | PK, FK, `CHECK (quantity_ordered > 0)`, NOT NULL; diuji menolak data tidak valid |
+| Backup yang terbukti | `backup.sh` (pg_dump custom, UTC, `test -s`, SHA-256) dan `restore-test.sh` (restore ke database terpisah, bandingkan jumlah baris, ukur waktu) |
+
+Bukti untuk laporan:
 ```bash
 docker compose exec db psql -U axon_admin -d axon -c '\dt'
-docker compose exec db psql -U axon_admin -d axon -c "SELECT COUNT(*) FROM order_details;"
-# bukti least privilege (harus ditolak):
-docker compose exec -e PGPASSWORD="$(cat secrets/app_db_password.txt)" db psql -U axon_app -d axon -c "SELECT * FROM customers;"
-# bukti berhasil:
-docker compose exec -e PGPASSWORD="$(cat secrets/app_db_password.txt)" db psql -U axon_app -d axon -c "SELECT * FROM v_summary;"
+docker compose exec db psql -U axon_admin -d axon -c '\du'
+# ditolak (least privilege):
+docker compose exec -e PGPASSWORD="$(cat secrets/app_db_password.txt)" db psql -h 127.0.0.1 -U axon_app -d axon -c 'SELECT * FROM customers;'
+# berhasil:
+docker compose exec -e PGPASSWORD="$(cat secrets/app_db_password.txt)" db psql -h 127.0.0.1 -U axon_app -d axon -c 'SELECT * FROM v_summary;'
 ./scripts/backup.sh
-./scripts/verify-restore.sh backup/axon-<stempel>.dump
+./scripts/restore-test.sh backup/axon-<stempel>.dump
+./scripts/test-db.sh --with-restart
 ```
+Tujuan pemulihan (isi sesuai kebutuhan): **RPO** = jarak antar backup (mis. harian = kehilangan data maksimal 24 jam); **RTO** = waktu yang dicetak `restore-test.sh`. Jadwalkan backup (contoh cron: `0 1 * * * cd /path/axon-dashboard && ./scripts/backup.sh`), salin dump ke lokasi lain, dan enkripsi untuk produksi.
 
-Jangan jalankan `docker compose down -v` kecuali memang ingin menghapus data.
+Risiko tersisa: tag `postgres:16-alpine` dapat berubah; pin digest (`image@sha256:...`) setelah stabil. Upgrade major version memerlukan backup dan uji pada salinan data.
 
-### Laporan tiap bab
+### Bab 6 — Centralized logging: Fluent Bit dan PostgreSQL
 
-Sertakan `docker compose ps`, hasil curl/browser, dan cuplikan log atau query. Tulis satu masalah beserta diagnosisnya, risiko keamanan yang relevan, dan rekomendasi untuk lingkungan produksi (mis. pin digest image, TLS dari CA tepercaya, secret manager, enkripsi backup).
+Alur: container menulis log ke stdout → **Docker fluentd logging driver** (dijalankan Docker Engine, tujuan `127.0.0.1:24224`) → **Fluent Bit** (parser JSON, buffer disk) → tabel `logs.fluentbit` (`tag`, `time`, `data JSONB`).
 
-## Troubleshooting singkat
+| Konsep dari bab | Penerapan di proyek |
+| --- | --- |
+| Log terstruktur dan correlation ID | Nginx dan API menulis JSON (`ts`, `level`, `service`, `request_id`, `method`, `path`, `status`); `request_id` sama di Nginx dan API untuk menelusuri satu request |
+| Pipeline input-parser-filter-output | `forward` → filter `parser` (angkat field JSON, record non-JSON tetap disimpan) → output `pgsql` |
+| Backpressure dan buffering | `storage.type filesystem` (volume `flb-storage`), `Retry_Limit False`, `storage.total_limit_size 256M`; `fluentd-async: true` agar container tetap start saat collector mati |
+| PostgreSQL sebagai backend log | JSONB + indeks waktu, tag, dan GIN; view `logs.recent_logs` |
+| Pemisahan credential | `fluentbit_user` (INSERT), `log_reader` (SELECT), `axon_app` tidak bisa membaca tabel log; dashboard hanya memakai view agregat tanpa alamat IP |
+| Minimisasi data dan secret | Path tanpa query string, tidak ada header/body/secret di log; uji canary pada `test-logging.sh` |
+| Monitoring collector | `http://127.0.0.1:2020/api/v1/health` dan `/api/v1/metrics` (hanya loopback) |
+| Retensi eksplisit | `scripts/log-retention.sh [hari]` (default 7 hari, hapus bertahap + VACUUM) |
+| Pengujian kegagalan | `test-buffering.sh`: db dihentikan, event ditahan, lalu masuk setelah db pulih |
 
-| Gejala                               | Tindakan                                                                   |
-| ------------------------------------ | -------------------------------------------------------------------------- |
-| Init script tidak jalan              | Volume lama masih ada: `docker compose down -v` (hapus data lab) lalu `up` |
-| `backend` tidak healthy              | `docker compose logs backend db`; cek `secrets/app_db_password.txt`        |
-| Nginx gagal baca sertifikat atau log | Jalankan ulang `./scripts/setup.sh` (mengatur izin file)                   |
-| Port 8080/8443 terpakai              | Ubah `HTTP_PORT`/`HTTPS_PORT` di `.env`                                    |
+Bukti untuk laporan:
+```bash
+./scripts/generate-logs.sh && sleep 25
+./scripts/query-logs.sh                                  # distribusi per tag, event terbaru, per menit
+curl -fsS http://127.0.0.1:2020/api/v1/health
+curl -fsS http://127.0.0.1:2020/api/v1/metrics
+docker compose exec -e PGPASSWORD="$(cat secrets/log_reader_password.txt)" db \
+  psql -h 127.0.0.1 -U log_reader -d axon -c 'TABLE logs.recent_logs;'
+./scripts/test-logging.sh
+./scripts/test-buffering.sh
+```
+Menelusuri satu request: ambil `X-Request-ID` dari `curl -kI https://localhost:8443/api/summary`, lalu jalankan query nomor 6 di `queries/analysis.sql`.
+
+Batasan yang perlu dijelaskan di laporan:
+- Pengiriman bersifat **at-least-once**: retry dapat menghasilkan duplikat; buffer penuh atau proses dihentikan paksa tetap dapat menghilangkan event.
+- Container `db` memakai driver `local` (rotasi 10 MB x 3), bukan fluentd, agar tidak ada ketergantungan melingkar (Fluent Bit membutuhkan db).
+- Role Fluent Bit memiliki hak `CREATE` pada schema `logs` karena plugin dapat membuat tabel; cabut setelah schema stabil dan uji ulang.
+- Fluent Bit tidak memiliki healthcheck Docker (image tanpa shell); status dipantau lewat endpoint `:2020`.
+- PostgreSQL cocok untuk skala lab; untuk volume besar pertimbangkan Loki, OpenSearch, atau ClickHouse.
+
+---
+
+## Laporan dan evidence
+
+```bash
+./scripts/evidence.sh --run-tests      # hasil: reports/evidence-<UTC>/ + SHA256SUMS
+```
+Berkas yang dikumpulkan: manifest (commit, versi Docker), `compose ps`, konfigurasi efektif (password disamarkan), digest image, network dan volume, sertifikat dan handshake TLS, header, role dan hak akses DB, jumlah baris, backup + checksum, metrik Fluent Bit, dan hasil uji. Tiap laporan bab (PDF maks. 5 halaman) berisi: screenshot `docker compose ps`, hasil curl/browser/query, satu masalah beserta diagnosisnya, risiko keamanan/operasional, dan rekomendasi untuk lingkungan production-like.
+
+## Catatan akurasi data
+
+Query "On Hold" di PPT menggabungkan tabel `payments`, sehingga jumlah produk dan nilai pesanan berlipat. View `v_on_hold_orders` tidak memakai join itu (mis. pesanan 10334: 6 produk, US$ 23.014,17).
+
+## Troubleshooting
+
+| Gejala | Tindakan |
+| --- | --- |
+| Panel menulis "Data tidak dapat dimuat" | `docker compose logs backend db`; cek `docker compose ps` |
+| `port is already allocated` | Ubah `HTTPS_PORT`/`HTTP_PORT` di `.env` (24224 dan 2020 harus kosong; hentikan stack lain) |
+| Panel log kosong | `curl http://127.0.0.1:2020/api/v1/health`; `docker compose logs fluent-bit`; jalankan `./scripts/generate-logs.sh` |
+| Fluent Bit: `unknown configuration property` | Pakai image 4.2.8 dan konfigurasi bawaan (tanpa `Schema`/`Timestamp_Key`) |
+| Galat `relation fluentbit does not exist` | `docker compose exec db psql -U axon_admin -d axon -c '\dt logs.*'`; jalankan ulang `05-logging.sh` |
+| Container gagal start karena logging driver | Pastikan `fluent-bit` berjalan dan port 127.0.0.1:24224 terbuka; Docker Desktop: gunakan WSL 2 |
+| Init script tidak berjalan setelah diedit | Hanya jalan pada volume kosong: `docker compose down -v` (hapus data lab) atau jalankan skrip manual (lihat Upgrade) |
+| Nginx tidak bisa membaca sertifikat/log | Jalankan ulang `./scripts/setup.sh` (mengatur izin file), lalu `docker compose up -d` |
+| `permission denied` saat backup | Pastikan folder `backup/` dapat ditulis user Anda |
+| Record log ganda | Perilaku at-least-once saat retry; deduplikasi memakai `request_id` |
+
+## Sebelum dibawa ke produksi
+Sertifikat dari CA tepercaya, pin digest image, secret manager (bukan file lokal), enkripsi dan salinan backup di lokasi lain, TLS untuk koneksi DB dan log Forward bila melewati jaringan tidak tepercaya, firewall untuk port 24224/2020, autentikasi dashboard bila data bersifat sensitif, serta pemindaian image dan CI/CD (bab selanjutnya).

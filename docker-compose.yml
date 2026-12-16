@@ -1,7 +1,24 @@
 name: axon-dashboard
 
+# Bab 6: log container dikirim Docker Engine ke Fluent Bit (port 127.0.0.1:24224 di host).
+# fluentd-async=true: container tetap start walau collector belum siap.
+x-fluentd-logging: &fluentd-logging
+  driver: fluentd
+  options:
+    fluentd-address: "127.0.0.1:24224"
+    fluentd-async: "true"
+    tag: "docker.{{.Name}}"
+
+# Layanan yang tidak dikirim ke Fluent Bit memakai driver local dengan rotasi
+# (db sengaja tidak memakai fluentd agar tidak terjadi ketergantungan melingkar).
+x-local-logging: &local-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
-  # ---------- Database ----------
+  # ---------- Bab 5: PostgreSQL ----------
   db:
     image: postgres:16-alpine
     container_name: axon-db
@@ -11,17 +28,44 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
       APP_DB_USER: ${APP_DB_USER}
-    secrets: [db_admin_password, app_db_password]
+      FLUENTBIT_DB_USER: ${FLUENTBIT_DB_USER:-fluentbit_user}
+      LOG_READER_USER: ${LOG_READER_USER:-log_reader}
+    secrets: [db_admin_password, app_db_password, fluentbit_db_password, log_reader_password]
     volumes:
       - pg-data:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro
     networks: [db-net]            # tidak ada ports: DB tidak dibuka ke host
     security_opt: ["no-new-privileges:true"]
+    logging: *local-logging
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 12
+      start_period: 10s
+
+  # ---------- Bab 6: kolektor log ----------
+  fluent-bit:
+    image: fluent/fluent-bit:4.2.8
+    container_name: axon-fluentbit
+    restart: unless-stopped
+    env_file: [./secrets/fluentbit.env]        # berisi FLUENTBIT_DB_PASSWORD (dibuat setup.sh)
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      FLUENTBIT_DB_USER: ${FLUENTBIT_DB_USER:-fluentbit_user}
+    volumes:
+      - ./fluent-bit/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
+      - ./fluent-bit/parsers.conf:/fluent-bit/etc/parsers.conf:ro
+      - flb-storage:/var/log/flb-storage       # buffer disk
+    ports:
+      - "127.0.0.1:24224:24224"                # input Forward untuk Docker logging driver
+      - "127.0.0.1:2020:2020"                  # monitoring (hanya loopback)
+    networks: [logging-net, db-net]
+    depends_on:
+      db:
+        condition: service_healthy
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
 
   # ---------- API (Node.js, read-only) ----------
   backend:
@@ -39,6 +83,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      fluent-bit:
+        condition: service_started
+    logging: *fluentd-logging
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -46,23 +93,32 @@ services:
     mem_limit: 256m
     pids_limit: 100
 
-  # ---------- Reverse proxy + file statis + TLS ----------
+  # ---------- Bab 4: reverse proxy + file statis + TLS ----------
   proxy:
     image: nginx:alpine
     container_name: axon-proxy
     restart: unless-stopped
     ports:
-      - "${HTTP_PORT:-8080}:80"
-      - "${HTTPS_PORT:-8443}:443"
+      - "${BIND_ADDR:-127.0.0.1}:${HTTP_PORT:-8080}:80"
+      - "${BIND_ADDR:-127.0.0.1}:${HTTPS_PORT:-8443}:443"
     volumes:
       - ./nginx/conf:/etc/nginx/conf.d:ro
       - ./frontend:/usr/share/nginx/html:ro
       - ./certs:/etc/nginx/certs:ro
-      - ./logs/nginx:/var/log/nginx
+      - ./logs/nginx:/var/log/nginx           # access.log dan error.log terbaca dari host
     networks: [web-net]
     depends_on:
       backend:
         condition: service_healthy
+      fluent-bit:
+        condition: service_started
+    logging: *fluentd-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
     read_only: true
     tmpfs: [/var/cache/nginx, /var/run, /tmp]
     cap_drop: [ALL]
@@ -82,24 +138,87 @@ services:
     secrets: [pgadmin_password]
     ports:
       - "127.0.0.1:5050:80"       # hanya bisa dibuka dari mesin sendiri
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
     networks: [db-net, tools-net]
+    logging: *local-logging
     depends_on:
       db:
         condition: service_healthy
 
+  # ---------- Generator log uji (Bab 6): docker compose --profile logtest up -d ----------
+  generator-auth:
+    image: alpine:3.20
+    container_name: axon-gen-auth
+    profiles: [logtest]
+    network_mode: none
+    restart: "no"
+    command:
+      - /bin/sh
+      - -c
+      - |
+        i=1
+        while [ "$$i" -le 20 ]; do
+          printf '{"service":"auth","severity":"INFO","event":"login_test","sequence":%s}\n' "$$i"
+          i=$$((i + 1)); sleep 1
+        done
+    logging: *fluentd-logging
+
+  generator-api:
+    image: alpine:3.20
+    container_name: axon-gen-api
+    profiles: [logtest]
+    network_mode: none
+    restart: "no"
+    command:
+      - /bin/sh
+      - -c
+      - |
+        i=1
+        while [ "$$i" -le 20 ]; do
+          printf '{"service":"api","severity":"WARN","event":"latency_test","duration_ms":%s}\n' "$$((i * 10))"
+          i=$$((i + 1)); sleep 1
+        done
+    logging: *fluentd-logging
+
+  generator-worker:
+    image: alpine:3.20
+    container_name: axon-gen-worker
+    profiles: [logtest]
+    network_mode: none
+    restart: "no"
+    command:
+      - /bin/sh
+      - -c
+      - |
+        i=1
+        while [ "$$i" -le 20 ]; do
+          printf '{"service":"worker","severity":"ERROR","event":"retry_test","attempt":%s}\n' "$$i"
+          i=$$((i + 1)); sleep 1
+        done
+    logging: *fluentd-logging
+
 networks:
   web-net:                        # proxy <-> backend
-  db-net:                         # backend <-> db (internal: tanpa akses keluar)
+  db-net:                         # backend / fluent-bit <-> db (internal: tanpa akses keluar)
     internal: true
+  logging-net:                    # hanya agar Fluent Bit dapat mempublikasikan port ke host
   tools-net:                      # hanya untuk pgAdmin
 
 volumes:
   pg-data:
+  flb-storage:
+  pgadmin-data:
 
 secrets:
   db_admin_password:
     file: ./secrets/db_admin_password.txt
   app_db_password:
     file: ./secrets/app_db_password.txt
+  fluentbit_db_password:
+    file: ./secrets/fluentbit_db_password.txt
+  log_reader_password:
+    file: ./secrets/log_reader_password.txt
   pgadmin_password:
     file: ./secrets/pgadmin_password.txt

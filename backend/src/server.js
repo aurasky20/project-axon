@@ -2,9 +2,15 @@
 const express = require('express');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
+const { randomUUID } = require('crypto');
 const { pool } = require('./db');
 const monitorRoutes = require('./routes/monitor');
 const dashboardRoutes = require('./routes/dashboard');
+
+// Log terstruktur: satu baris JSON per kejadian
+function log(level, fields) {
+  console.log(JSON.stringify({ ts: new Date().toISOString(), level, service: 'axon-api', ...fields }));
+}
 
 const app = express();
 app.disable('x-powered-by');
@@ -12,13 +18,24 @@ app.set('trust proxy', 1); // satu hop: Nginx reverse proxy
 app.use(helmet());
 app.use(rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false }));
 
-// Log akses satu baris JSON ke stdout (mudah dikumpulkan oleh logging terpusat)
+// Correlation ID: dibuat Nginx di batas kepercayaan; nilai tak valid diganti ID baru
+app.use((req, res, next) => {
+  const incoming = req.get('X-Request-ID') || '';
+  req.id = /^[A-Za-z0-9-]{8,64}$/.test(incoming) ? incoming : randomUUID();
+  res.set('X-Request-ID', req.id);
+  next();
+});
+
+// Log akses satu baris JSON ke stdout (dikumpulkan Fluent Bit -> PostgreSQL, Bab 6).
+// Hanya metode, path (tanpa query string), status, durasi, dan request_id; tidak ada header/body/secret.
 app.use((req, res, next) => {
   const t0 = Date.now();
   res.on('finish', () => {
-    console.log(JSON.stringify({
-      level: 'info', method: req.method, path: req.originalUrl.split('?')[0], status: res.statusCode, ms: Date.now() - t0,
-    }));
+    const path = req.originalUrl.split('?')[0];
+    if (path === '/api/health' && res.statusCode === 200) return; // healthcheck Docker tiap 15 detik
+    log(res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info', {
+      request_id: req.id, method: req.method, path, status: res.statusCode, ms: Date.now() - t0,
+    });
   });
   next();
 });
@@ -37,17 +54,17 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Endpoint tidak dite
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
-  console.error(JSON.stringify({ level: 'error', msg: err.message, path: req.path }));
+  log('error', { request_id: req.id, msg: err.message, path: req.originalUrl.split('?')[0] });
   res.status(500).json({ error: 'Terjadi kesalahan pada server' });
 });
 
 const port = Number(process.env.PORT || 3000);
 const server = app.listen(port, '0.0.0.0', () => {
-  console.log(JSON.stringify({ level: 'info', msg: `API berjalan di port ${port}` }));
+  log('info', { msg: `API berjalan di port ${port}` });
 });
 
 function shutdown(signal) {
-  console.log(JSON.stringify({ level: 'info', msg: `${signal} diterima, menutup server` }));
+  log('info', { msg: `${signal} diterima, menutup server` });
   server.close(() => pool.end().then(() => process.exit(0)));
   setTimeout(() => process.exit(1), 8000).unref();
 }

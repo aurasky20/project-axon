@@ -7,4 +7,5 @@ backup/*
 !backup/.gitkeep
 logs/*
 !logs/.gitkeep
+reports/
 node_modules/

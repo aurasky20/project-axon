@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 
 [ -f .env ] || cp .env.example .env
 
-mkdir -p secrets certs backup logs/nginx
+mkdir -p secrets certs backup logs/nginx reports
 chmod 700 secrets
 
 gen() { # gen <file> : buat password acak 24 karakter bila belum ada
@@ -18,6 +18,12 @@ gen() { # gen <file> : buat password acak 24 karakter bila belum ada
 gen db_admin_password.txt
 gen app_db_password.txt
 gen pgadmin_password.txt
+gen fluentbit_db_password.txt
+gen log_reader_password.txt
+
+# Fluent Bit hanya dapat membaca password lewat environment variable: buat env file dari secret yang sama
+printf 'FLUENTBIT_DB_PASSWORD=%s\n' "$(cat secrets/fluentbit_db_password.txt)" > secrets/fluentbit.env
+chmod 600 secrets/fluentbit.env
 
 if [ ! -f certs/lab.crt ]; then
   openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
@@ -30,5 +36,5 @@ if [ ! -f certs/lab.crt ]; then
 fi
 
 chmod 777 logs/nginx   # folder log (non-rahasia) harus bisa ditulis proxy yang tanpa DAC_OVERRIDE
-chmod +x db/init/04-roles.sh scripts/*.sh
+chmod +x db/init/*.sh scripts/*.sh
 echo "Selesai. Jalankan: docker compose up -d --build"

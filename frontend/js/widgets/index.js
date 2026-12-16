@@ -14,10 +14,11 @@ import onHoldOrders from './onHoldOrders.js';
 import slowestShipping from './slowestShipping.js';
 import insights from './insights.js';
 import systemStatus from './systemStatus.js';
+import logPipeline from './logPipeline.js';
 
 export const widgets = [
   kpiStrip, ordersByYear, monthlyOrders, paymentsByYear, orderStatus,
   topProducts, productLines, vendors, unorderedProducts,
   customersByCountry, topCustomers, salesReps,
-  onHoldOrders, slowestShipping, insights, systemStatus,
+  onHoldOrders, slowestShipping, insights, systemStatus, logPipeline,
 ];

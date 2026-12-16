@@ -133,7 +133,16 @@
 
       <section class="group" id="sistem" aria-labelledby="g-sistem">
         <h2 id="g-sistem">Status sistem</h2>
-        <div class="panel" data-widget="system-status"><div class="panel-body" aria-busy="true"></div></div>
+        <div class="stack">
+          <div class="panel" data-widget="system-status">
+            <header class="panel-head"><h3>API dan database</h3></header>
+            <div class="panel-body" aria-busy="true"></div>
+          </div>
+          <div class="panel" data-widget="log-pipeline">
+            <header class="panel-head"><h3>Log terpusat (Fluent Bit ke PostgreSQL)</h3></header>
+            <div class="panel-body" aria-busy="true"></div>
+          </div>
+        </div>
       </section>
 
     <p class="foot">Dashboard hanya-baca, tanpa login. Data dibaca dari PostgreSQL melalui API internal.</p>

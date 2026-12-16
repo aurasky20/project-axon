@@ -24,3 +24,13 @@ export function fmtDuration(seconds) {
   if (m > 0) return `${m} m ${seconds % 60} d`;
   return `${seconds} d`;
 }
+
+// ISO UTC ("2026-11-17T09:04:47Z") -> jam lokal "09.04"
+export function fmtClock(iso) {
+  return new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+}
+// ISO UTC -> "17 Nov 2026 09.04"
+export function fmtDateTime(iso) {
+  const d = new Date(iso);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()} ${fmtClock(iso)}`;
+}

@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
-# Backup logis PostgreSQL (format custom) + checksum.
-set -euo pipefail
+# Backup logis PostgreSQL (format custom) + checksum SHA-256. Waktu dalam UTC.
+set -Eeuo pipefail
 cd "$(dirname "$0")/.."
+[[ -f .env ]] || { echo "[FAIL] File .env tidak ditemukan." >&2; exit 1; }
 set -a; source .env; set +a
-STAMP=$(date +%Y%m%d-%H%M%S)
-FILE="axon-${STAMP}.dump"
-docker compose exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc > "backup/${FILE}"
-(cd backup && sha256sum "$FILE" | tee "${FILE}.sha256")
-echo "Backup tersimpan: backup/${FILE}"
+
+mkdir -p backup
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+DUMP="backup/${POSTGRES_DB}-${STAMP}.dump"
+
+docker compose exec -T db pg_dump --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  --format custom --no-owner --no-privileges > "$DUMP"
+
+test -s "$DUMP" || { echo "[FAIL] Dump kosong: $DUMP" >&2; rm -f "$DUMP"; exit 1; }
+( cd backup && sha256sum "$(basename "$DUMP")" > "$(basename "$DUMP").sha256" )
+
+echo "[PASS] Backup   : $DUMP ($(du -h "$DUMP" | cut -f1))"
+echo "[PASS] Checksum : ${DUMP}.sha256"
